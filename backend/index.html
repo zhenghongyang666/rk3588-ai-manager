@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>RK3588 AI Manager V4.2</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: #0f172a; color: #e5e7eb;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+.header {
+  min-height: 68px; padding: 10px 28px; display: flex; align-items: center;
+  justify-content: space-between; background: #111827; border-bottom: 1px solid #263244;
+  flex-wrap: wrap; gap: 8px;
+}
+.logo { font-size: 21px; font-weight: 700; }
+.subtitle { color: #94a3b8; font-size: 13px; }
+.container { padding: 22px; max-width: 1600px; margin: auto; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 16px; }
+.card { background: #172033; border: 1px solid #263244; border-radius: 12px; padding: 18px; }
+.card-title { color: #94a3b8; font-size: 13px; margin-bottom: 10px; }
+.big { font-size: 30px; font-weight: 700; }
+.unit { font-size: 14px; color: #94a3b8; }
+.progress { height: 6px; background: #263244; border-radius: 6px; margin-top: 12px; overflow: hidden; }
+.progress-bar { height: 100%; border-radius: 6px; background: #22c55e; transition: width .3s; }
+.section { margin-top: 18px; }
+.section-title { font-size: 17px; font-weight: 700; margin-bottom: 12px; }
+.chart { height: 330px; }
+.npu-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+.npu-core { background: #111827; border-radius: 10px; padding: 16px; }
+.core-name { color: #94a3b8; }
+.core-value { font-size: 28px; margin-top: 6px; font-weight: 700; }
+.sensor-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 10px; }
+.sensor { background: #111827; border-radius: 10px; padding: 12px 14px; }
+.sensor-name { color: #94a3b8; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sensor-val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+.sensor-val.cool { color: #86efac; }
+.sensor-val.warm { color: #fbbf24; }
+.sensor-val.hot { color: #f87171; }
+.row { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px solid #263244; gap: 12px; }
+.row:last-child { border-bottom: none; }
+.badge { padding: 5px 10px; border-radius: 20px; font-size: 12px; white-space: nowrap; }
+.running { background: #14532d; color: #86efac; }
+.stopped { background: #451a03; color: #fdba74; }
+button { border: 0; border-radius: 7px; padding: 8px 13px; margin: 3px; background: #2563eb; color: white; cursor: pointer; }
+button:hover { opacity: .85; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.danger { background: #b91c1c; }
+button.gray { background: #475569; }
+button.green { background: #15803d; }
+select {
+  background: #0f172a; color: white; border: 1px solid #475569; border-radius: 7px;
+  padding: 9px; min-width: 380px;
+}
+table { width: 100%; border-collapse: collapse; }
+th { color: #94a3b8; font-size: 13px; text-align: left; padding: 10px; }
+td { padding: 11px 10px; border-top: 1px solid #263244; }
+.model-name { font-family: monospace; font-size: 13px; }
+.small { color: #94a3b8; font-size: 12px; }
+.logbox {
+  background: #020617; border-radius: 8px; padding: 14px; height: 300px; overflow: auto;
+  white-space: pre-wrap; font-family: monospace; font-size: 12px; color: #cbd5e1;
+}
+.result { background: #020617; border-radius: 8px; padding: 15px; margin-top: 12px; }
+.result-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; }
+.result-item { background: #172033; border-radius: 8px; padding: 12px; }
+.result-value { font-size: 22px; font-weight: 700; }
+.banner {
+  display: none; margin: 18px 22px 0; padding: 12px 16px; border-radius: 10px;
+  background: #7f1d1d; color: #fecaca; font-size: 13px;
+}
+@media(max-width:1000px) {
+  .grid { grid-template-columns: repeat(2,1fr); }
+  .result-grid { grid-template-columns: repeat(2,1fr); }
+}
+@media(max-width:600px) {
+  .grid { grid-template-columns: 1fr; }
+  .npu-grid { grid-template-columns: 1fr; }
+  select { min-width: 100%; }
+}
+/* ---- 配置编辑器 ---- */
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.tab {
+  padding: 7px 14px; border-radius: 8px 8px 0 0; background: #111827; color: #94a3b8;
+  cursor: pointer; font-size: 13px; border: 1px solid #263244; border-bottom: 0;
+}
+.tab.active { background: #172033; color: #e5e7eb; font-weight: 600; }
+.editor {
+  width: 100%; min-height: 420px; background: #020617; color: #cbd5e1;
+  border: 1px solid #263244; border-radius: 8px; padding: 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px; line-height: 1.55; resize: vertical; tab-size: 2;
+}
+.editor:focus { outline: 1px solid #2563eb; }
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.status { font-size: 12px; color: #94a3b8; margin-left: auto; }
+.status.ok { color: #86efac; }
+.status.err { color: #fca5a5; }
+.backup-list { margin-top: 10px; font-size: 12px; color: #94a3b8; }
+.backup-list a { color: #93c5fd; cursor: pointer; text-decoration: underline; margin-right: 12px; }
+.warn-note { color: #fdba74; font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <div class="logo">🚀 RK3588 AI Manager V4.2</div>
+    <div class="subtitle">NPU / DDR 带宽 / RKLLM / 配置</div>
+  </div>
+  <div class="small" id="baseUrlLine">RKLLM: --</div>
+</div>
+
+<div id="banner" class="banner"></div>
+
+<div class="container">
+
+<div class="grid">
+  <div class="card">
+    <div class="card-title">CPU</div>
+    <span id="cpu" class="big">--</span><span class="unit">%</span>
+    <div class="progress"><div id="cpuBar" class="progress-bar" style="width:0%"></div></div>
+  </div>
+  <div class="card">
+    <div class="card-title">内存</div>
+    <span id="mem" class="big">--</span><span class="unit">%</span>
+    <div id="memText" class="small" style="margin-top:8px">--</div>
+    <div class="progress"><div id="memBar" class="progress-bar" style="width:0%"></div></div>
+  </div>
+  <div class="card">
+    <div class="card-title">NPU</div>
+    <span id="npuAvg" class="big">--</span><span class="unit">%</span>
+    <div id="npuFreq" class="small" style="margin-top:8px">--</div>
+  </div>
+  <div class="card">
+    <div class="card-title">温度</div>
+    <span id="temp" class="big">--</span><span class="unit">°C</span>
+    <div id="tempName" class="small" style="margin-top:8px">--</div>
+  </div>
+  <div class="card">
+    <div class="card-title">内存频率 (DDR)</div>
+    <span id="ddr" class="big">--</span><span class="unit">MHz</span>
+    <div id="ddrText" class="small" style="margin-top:8px">--</div>
+    <div class="progress"><div id="ddrBar" class="progress-bar" style="width:0%;background:#38bdf8"></div></div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">温度传感器（全部）</div>
+  <div class="card">
+    <div id="tempList" class="sensor-grid"></div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">NPU 实时监控</div>
+  <div class="card">
+    <div class="npu-grid">
+      <div class="npu-core"><div class="core-name">Core 0</div><div id="core0" class="core-value">--%</div></div>
+      <div class="npu-core"><div class="core-name">Core 1</div><div id="core1" class="core-value">--%</div></div>
+      <div class="npu-core"><div class="core-name">Core 2</div><div id="core2" class="core-value">--%</div></div>
+    </div>
+    <div id="npuChart" class="chart"></div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">RKLLM Server</div>
+  <div class="card">
+    <div class="row">
+      <div>
+        <strong>rkllm-server</strong>
+        <div id="currentModel" class="small" style="margin-top:6px">当前模型：--</div>
+      </div>
+      <div><span id="rkStatus" class="badge">--</span></div>
+    </div>
+    <div style="margin-top:14px">
+      <button class="green" onclick="rkAction('start', this)">启动</button>
+      <button onclick="rkAction('restart', this)">重启</button>
+      <button class="danger" onclick="rkAction('stop', this)">停止</button>
+      <button class="gray" onclick="loadLogs()">查看日志</button>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">模型管理</div>
+  <div class="card">
+    <div>
+      <select id="modelSelect"></select>
+      <button id="switchBtn" onclick="switchModel(this)">切换模型</button>
+    </div>
+    <div class="small" style="margin-top:10px">
+      切换会重建 rkllm-server（保留原容器的设备、卷、网络配置），
+      等模型真正就绪后才返回；期间最多等待 180 秒。
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">RKLLM 性能测试</div>
+  <div class="card">
+    <button class="green" onclick="runTest(this)">🚀 开始测试当前模型</button>
+    <div id="testResult" class="result" style="display:none">
+      <div class="result-grid">
+        <div class="result-item"><div class="small">总耗时</div><div id="testElapsed" class="result-value">--</div></div>
+        <div class="result-item"><div class="small">Completion Tokens</div><div id="testTokens" class="result-value">--</div></div>
+        <div class="result-item"><div class="small">生成速度</div><div id="testSpeed" class="result-value">--</div></div>
+        <div class="result-item"><div class="small">Prompt Tokens</div><div id="testPrompt" class="result-value">--</div></div>
+      </div>
+      <div id="testAnswer" class="small" style="margin-top:15px"></div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">RKLLM 日志</div>
+  <div class="card"><div id="logs" class="logbox">点击“查看日志”</div></div>
+</div>
+
+<div class="section">
+  <div class="section-title">模型库</div>
+  <div class="card">
+    <table>
+      <thead><tr><th>模型</th><th>类型</th><th>大小</th></tr></thead>
+      <tbody id="models"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">Docker 服务</div>
+  <div class="card">
+    <table>
+      <thead><tr><th>容器</th><th>状态</th><th>镜像</th></tr></thead>
+      <tbody id="docker"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">服务配置（docker compose）</div>
+  <div class="card">
+    <div class="tabs" id="configTabs"></div>
+    <textarea id="configEditor" class="editor" spellcheck="false"
+              placeholder="加载中…"></textarea>
+    <div class="toolbar">
+      <button class="green" onclick="saveConfig(this, false)">保存</button>
+      <button onclick="saveConfig(this, true)">保存并应用</button>
+      <button class="gray" onclick="loadConfig(lastConfigFile)">重新载入</button>
+      <button class="gray" onclick="loadBackups()">查看备份</button>
+      <span class="status" id="configStatus"></span>
+    </div>
+    <div class="backup-list" id="backupList"></div>
+    <div class="warn-note">
+      保存只写文件；「保存并应用」会执行 <code>docker compose up -d</code>，
+      面板容器自身也在配置里，应用后面板会重启几秒。
+    </div>
+  </div>
+</div>
+
+</div>
+
+<script>
+const MAX_POINTS = 60;
+const FAST_MS = 2000;    // 系统 + NPU
+const SLOW_MS = 10000;   // 模型 / 容器 / RKLLM 状态
+
+let TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem('rk3588_token') || '';
+if (TOKEN) localStorage.setItem('rk3588_token', TOKEN);
+
+let lastModelSig = '';
+
+const npuHistory = { time: [], core0: [], core1: [], core2: [] };
+
+const chart = echarts.init(document.getElementById('npuChart'));
+chart.setOption({
+  tooltip: { trigger: 'axis' },
+  legend: { data: ['Core0','Core1','Core2'], textStyle: { color: '#94a3b8' } },
+  grid: { left: 45, right: 20, top: 45, bottom: 35 },
+  xAxis: { type: 'category', data: [], axisLabel: { color: '#64748b' } },
+  yAxis: { type: 'value', min: 0, max: 100, axisLabel: { color: '#64748b' } },
+  series: [
+    { name: 'Core0', type: 'line', smooth: true, data: [] },
+    { name: 'Core1', type: 'line', smooth: true, data: [] },
+    { name: 'Core2', type: 'line', smooth: true, data: [] }
+  ]
+});
+
+// 统一入口：带令牌、带错误处理，避免每个调用点各写一遍
+async function apiCall(path, options) {
+  const opts = Object.assign({}, options || {});
+  opts.headers = Object.assign({}, opts.headers || {});
+  if (TOKEN) opts.headers['X-Token'] = TOKEN;
+
+  const response = await fetch(path, opts);
+  if (response.status === 401) {
+    showBanner('未授权：请在地址后加 ?token=你的令牌 再刷新页面');
+    throw new Error('unauthorized');
+  }
+  if (!response.ok) {
+    let detail = '';
+    try {
+      const body = await response.json();
+      detail = body.detail || body.error || '';
+    } catch (e) { /* 非 JSON 响应 */ }
+    throw new Error(detail || ('HTTP ' + response.status));
+  }
+  return response.json();
+}
+
+function showBanner(message) {
+  const el = document.getElementById('banner');
+  el.style.display = 'block';
+  el.textContent = message;
+}
+
+function text(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = value;
+}
+
+function progress(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.style.width = Math.max(0, Math.min(100, value)) + '%';
+}
+
+async function loadSystem() {
+  try {
+    const d = await apiCall('/api/system');
+    text('cpu', d.cpu.toFixed(1));
+    progress('cpuBar', d.cpu);
+    text('mem', d.memory.percent.toFixed(1));
+    progress('memBar', d.memory.percent);
+
+    // 内存卡第二行：RAM + Swap + 模型盘剩余（等价于 free -h 的 Mem/Swap 两行）
+    const m = d.memory;
+    let memLine = m.used_gb.toFixed(2) + ' / ' + m.total_gb.toFixed(2) + ' GB';
+    if (m.swap_total_gb) {
+      memLine += ' ｜ Swap ' + m.swap_used_gb.toFixed(2) + ' / '
+        + m.swap_total_gb.toFixed(2) + ' GB';
+    } else {
+      memLine += ' ｜ Swap 未启用';
+    }
+    if (d.disk && d.disk.free_gb !== undefined) {
+      memLine += ' ｜ 模型盘余 ' + d.disk.free_gb + ' GB';
+    }
+    text('memText', memLine);
+
+    // 温度：接口已按从高到低排序，首项即最高温；同时把全部传感器渲染成网格
+    renderTemperatures(d.temperature || []);
+  } catch (e) { /* 轮询失败不弹窗，等下一轮 */ }
+}
+
+function tempClass(value) {
+  if (value >= 75) return 'hot';
+  if (value >= 60) return 'warm';
+  return 'cool';
+}
+
+function renderTemperatures(list) {
+  // 顶部大数字取最高温那一颗
+  const hottest = list.length ? list[0] : null;
+  if (hottest) {
+    text('temp', hottest.temp.toFixed(1));
+    text('tempName', hottest.name + '（共 ' + list.length + ' 个传感器）');
+    document.getElementById('temp').className = 'big ' + tempClass(hottest.temp);
+  } else {
+    text('temp', '--');
+    text('tempName', '未读到传感器（检查 /sys 是否整树挂载）');
+  }
+
+  const box = document.getElementById('tempList');
+  box.textContent = '';
+  if (!list.length) {
+    const empty = document.createElement('div');
+    empty.className = 'small';
+    empty.textContent = '没有可读的 thermal zone';
+    box.appendChild(empty);
+    return;
+  }
+
+  list.forEach(item => {
+    const cell = document.createElement('div');
+    cell.className = 'sensor';
+
+    const name = document.createElement('div');
+    name.className = 'sensor-name';
+    name.textContent = item.name || item.zone || 'unknown';
+
+    const value = document.createElement('div');
+    value.className = 'sensor-val ' + tempClass(item.temp);
+    value.textContent = item.temp.toFixed(1) + ' °C';
+
+    cell.append(name, value);
+    box.appendChild(cell);
+  });
+}
+
+async function loadNPU() {
+  try {
+    const d = await apiCall('/api/npu');
+    let c0 = 0, c1 = 0, c2 = 0;
+    (d.load || []).forEach(item => {
+      if (item.core === 0) c0 = item.load;
+      if (item.core === 1) c1 = item.load;
+      if (item.core === 2) c2 = item.load;
+    });
+
+    const available = d.available !== false && (d.load || []).length > 0;
+    text('core0', available ? c0.toFixed(0) + '%' : '--');
+    text('core1', available ? c1.toFixed(0) + '%' : '--');
+    text('core2', available ? c2.toFixed(0) + '%' : '--');
+    text('npuAvg', available ? ((c0+c1+c2)/3).toFixed(0) : '--');
+    text('npuFreq', '频率：' + (d.frequency_mhz || 0) + ' MHz');
+
+    npuHistory.time.push(new Date().toLocaleTimeString());
+    npuHistory.core0.push(c0); npuHistory.core1.push(c1); npuHistory.core2.push(c2);
+    if (npuHistory.time.length > MAX_POINTS) {
+      npuHistory.time.shift(); npuHistory.core0.shift(); npuHistory.core1.shift(); npuHistory.core2.shift();
+    }
+    chart.setOption({
+      xAxis: { data: npuHistory.time },
+      series: [{ data: npuHistory.core0 }, { data: npuHistory.core1 }, { data: npuHistory.core2 }]
+    });
+  } catch (e) { /* 同上 */ }
+}
+
+function renderRKLLM(d) {
+  text('currentModel', '当前模型：' + (d.model || '--'));
+  text('baseUrlLine', 'RKLLM: ' + (d.base_url || '--'));
+  const el = document.getElementById('rkStatus');
+  el.textContent = d.status || 'unknown';
+  el.className = 'badge ' + (d.status === 'running' ? 'running' : 'stopped');
+}
+
+async function loadRKLLM() {
+  try {
+    renderRKLLM(await apiCall('/api/rkllm'));
+  } catch (e) { /* 同上 */ }
+}
+
+async function loadModels() {
+  try {
+    const data = await apiCall('/api/models');
+    // 只有模型列表变了才重建 DOM：每 2 秒重建一次会把用户正在选的下拉项刷掉
+    const sig = data.map(m => m.name + ':' + m.size_gb).join('|');
+    if (sig === lastModelSig) return;
+    lastModelSig = sig;
+
+    const tbody = document.getElementById('models');
+    const select = document.getElementById('modelSelect');
+    tbody.textContent = '';
+    select.textContent = '';
+
+    let currentModel = '';
+    try {
+      currentModel = (await apiCall('/api/rkllm')).model || '';
+    } catch (e) { /* 忽略 */ }
+
+    data.forEach(m => {
+      const tr = document.createElement('tr');
+      const tdName = document.createElement('td');
+      tdName.className = 'model-name';
+      tdName.textContent = m.name;          // textContent：文件名不参与 HTML 解析
+      const tdType = document.createElement('td');
+      tdType.textContent = m.type;
+      const tdSize = document.createElement('td');
+      tdSize.textContent = m.size_gb + ' GB';
+      tr.append(tdName, tdType, tdSize);
+      tbody.appendChild(tr);
+
+      const option = document.createElement('option');
+      option.value = m.name;
+      option.textContent = m.name + '  (' + m.size_gb + ' GB)';
+      if (m.name === currentModel) option.selected = true;
+      select.appendChild(option);
+    });
+  } catch (e) { /* 同上 */ }
+}
+
+async function loadDocker() {
+  try {
+    const data = await apiCall('/api/docker');
+    const tbody = document.getElementById('docker');
+    tbody.textContent = '';
+    data.forEach(c => {
+      const tr = document.createElement('tr');
+      const tdName = document.createElement('td');
+      const strong = document.createElement('strong');
+      strong.textContent = c.name;
+      tdName.appendChild(strong);
+
+      const tdStatus = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + (c.status === 'running' ? 'running' : 'stopped');
+      badge.textContent = c.status;
+      tdStatus.appendChild(badge);
+
+      const tdImage = document.createElement('td');
+      tdImage.className = 'small';
+      tdImage.textContent = c.image || '';
+
+      tr.append(tdName, tdStatus, tdImage);
+      tbody.appendChild(tr);
+    });
+  } catch (e) { /* 同上 */ }
+}
+
+async function switchModel(button) {
+  const select = document.getElementById('modelSelect');
+  const model = select.value;
+  if (!model) return;
+  if (!confirm('确定切换到：\n\n' + model + '\n\nRKLLM 会重启，当前对话可能中断。')) return;
+
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = '⏳ 切换中…';
+
+  try {
+    const d = await apiCall('/api/rkllm/switch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: model })
+    });
+    alert('切换成功，模型已就绪：\n\n' + (d.model || model));
+    lastModelSig = '';
+    await Promise.all([loadRKLLM(), loadModels()]);
+  } catch (e) {
+    alert('模型切换失败：\n' + e.message);
+    lastModelSig = '';
+    await loadRKLLM();
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+
+async function rkAction(action, button) {
+  const label = { start: '启动', stop: '停止', restart: '重启' }[action] || action;
+  if (!confirm('确定要' + label + ' RKLLM Server？')) return;
+
+  const original = button ? button.textContent : '';
+  if (button) { button.disabled = true; button.textContent = '⏳ ' + label + '中…'; }
+
+  try {
+    await apiCall('/api/rkllm/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: action })
+    });
+    await loadRKLLM();
+  } catch (e) {
+    alert('操作失败：\n' + e.message);
+  } finally {
+    if (button) { button.disabled = false; button.textContent = original; }
+  }
+}
+
+async function loadLogs() {
+  try {
+    const d = await apiCall('/api/rkllm/logs');
+    document.getElementById('logs').textContent = d.logs || '暂无日志';
+  } catch (e) {
+    document.getElementById('logs').textContent = '读取日志失败：' + e.message;
+  }
+}
+
+async function runTest(button) {
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = '⏳ 测试中，请等待…';
+
+  try {
+    const d = await apiCall('/api/rkllm/test', { method: 'POST' });
+    const x = d.result;
+
+    document.getElementById('testResult').style.display = 'block';
+    text('testElapsed', x.elapsed.toFixed(2) + ' s');
+    text('testTokens', (x.completion_tokens || '--')
+      + (x.estimated_tokens ? '（估算）' : ''));
+    text('testSpeed', x.tokens_per_second ? x.tokens_per_second.toFixed(2) + ' token/s' : '--');
+    text('testPrompt', x.prompt_tokens || '--');
+    text('testAnswer', (x.answer || '') + (x.base_url ? '\n\n[接口] ' + x.base_url : ''));
+  } catch (e) {
+    alert('测试失败：\n' + e.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+
+async function loadMemory() {
+  try {
+    const d = await apiCall('/api/memory');
+    if (!d.available) {
+      text('ddr', '--');
+      text('ddrText', d.reason || '不可用');
+      progress('ddrBar', 0);
+      return;
+    }
+
+    // 主数字 = 当前频率；进度条画「当前 / 最大」，一眼看出还有没有升频空间
+    const cur = d.freq_mhz || 0;
+    const maxf = d.max_freq_mhz || 0;
+    text('ddr', cur || '--');
+    progress('ddrBar', maxf ? (cur / maxf) * 100 : 0);
+
+    let line = '最大 ' + (maxf || '--') + ' MHz';
+    if (d.governor) {
+      line += ' ｜ ' + d.governor;
+    }
+    if (d.utilization !== null && d.utilization !== undefined) {
+      line += ' ｜ 利用率 ' + d.utilization.toFixed(0) + '%';
+      if (d.peak_gbs) {
+        line += '（' + d.current_gbs + ' / ' + d.peak_gbs + ' GB/s）';
+      }
+    } else {
+      line += ' ｜ 带宽不可用';
+    }
+    text('ddrText', line);
+  } catch (e) { /* 轮询失败不打断 */ }
+}
+
+// =========================================================
+// 配置编辑器
+// =========================================================
+
+let lastConfigFile = 'docker-compose.yml';
+let configMeta = null;
+
+function setConfigStatus(message, kind) {
+  const el = document.getElementById('configStatus');
+  el.textContent = message || '';
+  el.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function renderConfigTabs(files, active) {
+  const box = document.getElementById('configTabs');
+  box.textContent = '';
+  files.forEach(f => {
+    const tab = document.createElement('div');
+    tab.className = 'tab' + (f.name === active ? ' active' : '');
+    tab.textContent = f.name;
+    tab.onclick = () => loadConfig(f.name);
+    box.appendChild(tab);
+  });
+}
+
+async function loadConfig(name) {
+  name = name || lastConfigFile;
+  lastConfigFile = name;
+  try {
+    const meta = await apiCall('/api/compose');
+    configMeta = meta;
+    renderConfigTabs(meta.files, name);
+
+    const d = await apiCall('/api/compose/content?name=' + encodeURIComponent(name));
+    const editor = document.getElementById('configEditor');
+    if (!d.exists) {
+      editor.value = '';
+      editor.placeholder = name + ' 不存在（保存后会创建）';
+      setConfigStatus('文件不存在', 'err');
+    } else {
+      editor.value = d.content;
+      setConfigStatus('已载入 ' + name);
+    }
+    if (!meta.host_dir_configured) {
+      setConfigStatus('未配置 COMPOSE_HOST_DIR，「应用」不可用', 'err');
+    }
+  } catch (e) {
+    setConfigStatus('载入失败：' + e.message, 'err');
+  }
+}
+
+async function saveConfig(button, applyAfter) {
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = '⏳ 保存中…';
+  setConfigStatus('校验并写入…');
+
+  try {
+    const content = document.getElementById('configEditor').value;
+    const r = await apiCall('/api/compose/content', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: lastConfigFile, content: content })
+    });
+    setConfigStatus('已保存' + (r.backup ? '（原文件备份为 ' + r.backup + '）' : ''), 'ok');
+
+    if (applyAfter) {
+      await applyConfig();
+    }
+  } catch (e) {
+    setConfigStatus('保存失败：' + e.message, 'err');
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+
+async function applyConfig() {
+  if (!confirm('将执行 docker compose up -d。\n\n面板容器也在配置里，应用后会重启几秒，页面会自动重连。\n\n继续？')) {
+    return;
+  }
+  setConfigStatus('已提交，等待 compose 执行…');
+
+  try {
+    await apiCall('/api/compose/apply', { method: 'POST' });
+  } catch (e) {
+    setConfigStatus('应用失败：' + e.message, 'err');
+    return;
+  }
+
+  // 面板可能被重建：轮询 /api/health，回来即刷新
+  setConfigStatus('正在应用，等待面板重启…');
+  for (let i = 0; i < 60; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    try {
+      const h = await apiCall('/api/health');
+      if (h && h.status === 'ok') {
+        setConfigStatus('应用完成，页面即将刷新', 'ok');
+        setTimeout(() => location.reload(), 1200);
+        return;
+      }
+    } catch (e) { /* 还没起来，继续等 */ }
+  }
+  setConfigStatus('120 秒内未恢复，请手动检查：docker compose ps', 'err');
+}
+
+async function loadBackups() {
+  const box = document.getElementById('backupList');
+  box.textContent = '';
+  try {
+    const list = await apiCall('/api/compose/backups?name=' + encodeURIComponent(lastConfigFile));
+    if (!list.length) {
+      box.textContent = '暂无备份';
+      return;
+    }
+    const label = document.createElement('span');
+    label.textContent = '备份：';
+    box.appendChild(label);
+    list.slice(0, 8).forEach(b => {
+      const link = document.createElement('a');
+      link.textContent = b.name;
+      link.onclick = () => restoreBackup(b.name);
+      box.appendChild(link);
+    });
+  } catch (e) {
+    box.textContent = '读取备份失败：' + e.message;
+  }
+}
+
+async function restoreBackup(backupName) {
+  if (!confirm('用 ' + backupName + ' 覆盖当前文件？\n（当前内容会先自动备份）')) return;
+  try {
+    await apiCall('/api/compose/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: lastConfigFile, backup: backupName })
+    });
+    setConfigStatus('已恢复：' + backupName, 'ok');
+    await loadConfig(lastConfigFile);
+    await loadBackups();
+  } catch (e) {
+    setConfigStatus('恢复失败：' + e.message, 'err');
+  }
+}
+
+async function checkAuthMode() {
+  try {
+    const h = await apiCall('/api/health');
+    if (h && h.auth_required === false) {
+      showBanner('无鉴权模式：同网段任何人都能切换模型、编辑 compose 配置并重启容器。仅建议在可信内网使用。');
+    }
+    if (h && h.version) {
+      document.title = 'RK3588 AI Manager V' + h.version;
+    }
+  } catch (e) { /* 忽略 */ }
+}
+
+async function refreshFast() {
+  await Promise.all([loadSystem(), loadNPU(), loadMemory()]);
+}
+
+async function refreshSlow() {
+  await Promise.all([loadRKLLM(), loadModels(), loadDocker()]);
+}
+
+refreshFast();
+refreshSlow();
+loadConfig(lastConfigFile);
+checkAuthMode();
+setInterval(refreshFast, FAST_MS);
+setInterval(refreshSlow, SLOW_MS);
+window.addEventListener('resize', () => chart.resize());
+</script>
+</body>
+</html>

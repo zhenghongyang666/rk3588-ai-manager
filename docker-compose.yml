@@ -1,0 +1,89 @@
+name: rk3588-ai-manager
+
+services:
+
+  rk3588-ai-manager:
+
+    build: .
+
+    container_name: rk3588-ai-manager
+
+    restart: unless-stopped
+
+    ports:
+      - "${MANAGER_PORT:-9090}:9090"
+
+    # 让容器内能用 host.docker.internal 访问宿主上发布的 8080（RKLLM）
+    # 需要 Docker 20.10+；不可用时会自动退回 172.17.0.1
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    environment:
+
+      TZ: ${TZ:-Asia/Shanghai}
+
+      MODELS_DIR: /models
+
+      RKLLM_CONTAINER: ${RKLLM_CONTAINER:-rkllm-server}
+
+      RKLLM_PORT: ${RKLLM_PORT:-8080}
+
+      # 留空 = 网页无需令牌。同网段不可信时请设置（见 README 的安全说明）
+      MANAGER_TOKEN: ${MANAGER_TOKEN:-}
+
+      # 留空 = 自动探测（host.docker.internal → 172.17.0.1 → 127.0.0.1）
+      RKLLM_BASE_URL: ${RKLLM_BASE_URL:-}
+
+      # RKLLM 服务端若校验 API Key，在这里给
+      RKLLM_API_KEY: ${RKLLM_API_KEY:-}
+
+      # DDR 位宽：RK3588 常见 32 bit（LPDDR4x/5 单通道）。只影响 GB/s 换算
+      DDR_BUS_BITS: ${DDR_BUS_BITS:-32}
+
+      # 宿主机上的项目目录（绝对路径）。网页「应用配置」需要它做 bind mount；
+      # 留空时「保存」可用、「应用」不可用
+      COMPOSE_HOST_DIR: ${COMPOSE_HOST_DIR:-}
+
+      # 容器内看到这份目录的位置
+      COMPOSE_DIR: /compose
+
+      # 执行 docker compose up -d 的一次性容器镜像（需自带 compose 插件）
+      COMPOSE_CLI_IMAGE: ${COMPOSE_CLI_IMAGE:-docker:27-cli}
+
+    volumes:
+
+      # 整个 /sys 只读挂进来，而不是逐个挂 /sys/class/thermal、/sys/class/devfreq。
+      #
+      # 原因：/sys/class/thermal/thermal_zone0 是**软链接**，指向
+      # /sys/devices/virtual/thermal/thermal_zone0；只挂 /sys/class 时链接目标
+      # 不在容器内，temp 文件读不到 —— 表现就是「温度不显示」「DDR 带宽不可用」。
+      # 挂 /sys 整棵树（只读）才能让软链接正常解析，也不需要 privileged。
+      - /sys:/host/sys:ro
+
+      # CPU / 内存
+      - /proc:/host/proc:ro
+
+      # 模型目录（同时用于统计模型盘剩余空间）
+      - ${MODELS_HOST_DIR:-/data/ai/models}:/models:ro
+
+      # 配置文件：网页里查看 / 编辑 docker-compose.yml 与 .env
+      - ${COMPOSE_HOST_DIR:-.}:/compose
+
+      # 管理 rkllm-server 用。挂 socket 等于给容器「宿主机 root」能力，
+      # 所以不要把端口暴露到公网；跨网段使用请务必配 MANAGER_TOKEN。
+      - /var/run/docker.sock:/var/run/docker.sock
+
+    healthcheck:
+
+      # "/" 是静态页面，不要求令牌，适合做存活探针
+      test:
+        - CMD-SHELL
+        - python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9090/', timeout=3)"
+
+      interval: 30s
+
+      timeout: 5s
+
+      start_period: 15s
+
+      retries: 3
